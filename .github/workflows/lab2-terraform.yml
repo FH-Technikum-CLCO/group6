@@ -1,0 +1,185 @@
+name: lab2-terraform
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lab/lab2/**"
+      - ".github/workflows/lab2-terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "lab/lab2/**"
+      - ".github/workflows/lab2-terraform.yml"
+  workflow_dispatch:
+    inputs:
+      destroy:
+        description: 'Type "destroy" to remove all resources of lab 2'
+        required: true
+        default: ""
+
+# id-token: write is needed for the passwordless login (OIDC) to Azure
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: terraform-lab2-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_DIR: lab/lab2
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  lint:
+    name: Lint
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: terraform init (no backend)
+        run: terraform init -backend=false
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: terraform validate
+        run: terraform validate
+        working-directory: ${{ env.TF_DIR }}
+
+      - uses: terraform-linters/setup-tflint@v4
+
+      - name: TFLint
+        run: tflint --chdir=${{ env.TF_DIR }}
+
+  plan:
+    name: Plan
+    needs: lint
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TFSTATE_CONTAINER }}" \
+            -backend-config="key=group6-lab2.tfstate" \
+            -backend-config="use_azuread_auth=true"
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: terraform plan
+        shell: bash
+        run: terraform plan -no-color -out=tfplan | tee plan.txt
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: Show the plan in the run summary
+        run: |
+          {
+            echo '### Terraform plan'
+            echo '```'
+            tail -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: Post the plan on the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync(`${process.env.TF_DIR}/plan.txt`, 'utf8').slice(-60000);
+            const body = '### Terraform plan for lab2\n\n<details><summary>Show the plan</summary>\n\n```\n' + plan + '\n```\n\n</details>';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+
+  apply:
+    name: Apply
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TFSTATE_CONTAINER }}" \
+            -backend-config="key=group6-lab2.tfstate" \
+            -backend-config="use_azuread_auth=true"
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: terraform apply
+        run: terraform apply -auto-approve -no-color
+        working-directory: ${{ env.TF_DIR }}
+
+  destroy:
+    name: Destroy
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.destroy == 'destroy' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TFSTATE_CONTAINER }}" \
+            -backend-config="key=group6-lab2.tfstate" \
+            -backend-config="use_azuread_auth=true"
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: terraform destroy
+        run: terraform destroy -auto-approve -no-color
+        working-directory: ${{ env.TF_DIR }}
