@@ -1,0 +1,7 @@
+# Copy this file to backend.hcl and fill in the names of YOUR state storage.
+# backend.hcl is ignored by Git (every team member has a different storage account).
+resource_group_name  = "<your-state-resource-group>"
+storage_account_name = "<your-state-storage-account>"
+container_name       = "<your-state-container>"
+key                  = "group6-lab2.tfstate"
+use_azuread_auth     = true
