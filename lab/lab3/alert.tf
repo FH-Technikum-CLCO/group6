@@ -50,8 +50,8 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "site_down" {
     failing_periods {
       minimum_failing_periods_to_trigger_alert = 1
       number_of_evaluation_periods              = 1
-    }  }
-
+    }
+  }
   action {
     action_groups = [azurerm_monitor_action_group.mail.id]
   }
