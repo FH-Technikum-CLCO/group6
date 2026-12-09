@@ -52,6 +52,7 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "site_down" {
       number_of_evaluation_periods              = 1
     }
   }
+
   action {
     action_groups = [azurerm_monitor_action_group.mail.id]
   }
