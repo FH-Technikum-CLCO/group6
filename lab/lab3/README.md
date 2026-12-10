@@ -31,5 +31,17 @@ Re-run the pipeline (or upload `demo.html` again) to turn it green.
 
 ## How we used AI
 
-TODO (fill in before the presentation): which tool, how it was connected to the repo,
-which prompts, which PRs were created or reviewed with it.
+**Tool:** Claude Code in the Claude desktop app (Code tab). The session was started with the repository folder `group6` selected, on the branch `feature/base`. Claude Code can only read and change files inside that folder.
+
+**Setup (to repeat it):**
+1. Clone the repository and create a branch (`git checkout -b feature/base`).
+2. Open the Code tab in the Claude desktop app and select the repository folder (not a parent folder).
+3. Install and log in the GitHub CLI (`gh auth login`) so that branches and pull requests can be created from the terminal.
+
+**What the AI did:**
+- Wrote the first version of the Terraform code, the function, the status page and the workflow (in a Claude chat).
+- Claude Code reviewed `lab/lab3` and the workflow. Prompt: "Read lab/lab3 and .github/workflows/lab3-terraform.yml, check for errors and fix them. Do not change the architecture." Result: it added the resource provider `Microsoft.App` (needed for Flex Consumption) and the missing `backend.hcl.example`.
+- The two extension files (`history.tf`, `alert.tf`) were also written with Claude. Each person added them on their own branches and opened pull requests. We fixed the formatting errors that the pipeline found.
+- Claude Code reviewed the merged pull requests #2 and #3 and posted a comment on each (`gh pr comment`).
+
+**Limits:** GitHub Copilot was not used because nobody in the group has GitHub Education. The AI could not run Terraform against Azure, so the pipeline (lint, plan, apply) was the real test.
