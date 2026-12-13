@@ -1,0 +1,66 @@
+name: security-scan
+
+# Lab 4: static security scan (shift security left).
+# Checkov scans the Terraform code, the GitHub Actions workflows and looks for
+# secrets in the files. It reports findings, it does not block the pull request
+# (soft-fail): the findings are triaged in lab/lab4/FINDINGS.md.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lab/**"
+      - ".github/workflows/**"
+  push:
+    branches: [main]
+    paths:
+      - "lab/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+# The scan only reads the repository. No Azure login, no secrets needed.
+permissions:
+  contents: read
+
+jobs:
+  checkov:
+    name: Checkov (Terraform, workflows, secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to a commit SHA, not to a tag. In March 2026 attackers
+      # replaced 76 of 77 version tags of trivy-action; a SHA cannot be moved.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Checkov (pinned version)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet "checkov==3.4.15"
+
+      - name: Run Checkov
+        run: |
+          mkdir -p checkov-out
+          .venv/bin/checkov \
+            --directory lab/lab3 \
+            --directory .github/workflows \
+            --framework terraform github_actions secrets \
+            --compact --quiet --soft-fail --skip-download \
+            --output cli --output-file-path checkov-out
+
+      - name: Show the findings in the run summary
+        if: always()
+        run: |
+          {
+            echo '### Checkov findings (soft-fail: reported, not blocking)'
+            echo '```'
+            grep -E 'scan results|Passed checks' checkov-out/results_cli.txt || echo 'No report found'
+            echo '```'
+            echo '<details><summary>All findings</summary>'
+            echo
+            echo '```'
+            tail -c 60000 checkov-out/results_cli.txt || true
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
